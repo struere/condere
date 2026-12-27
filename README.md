@@ -7,7 +7,7 @@ migrations.
 Part of [Struere](https://github.com/struere). For schemas over the network, see
 [Celer](https://github.com/struere/celer).
 
-[Documentation & live demo](https://struere.github.io/condere/)
+Release: [v0.1.0](https://github.com/struere/condere/releases/tag/v0.1.0) · [Documentation & live demo](https://struere.github.io/condere/)
 
 ## Quick start
 
@@ -94,7 +94,8 @@ print(value.position) --> 1, 2, 3
 
 ## Install
 
-Build from source with the tools pinned in `rokit.toml`:
+Download `Condere.rbxm` from [the latest release](https://github.com/struere/condere/releases/latest),
+or build it yourself with the tools pinned in `rokit.toml`:
 
 ```sh
 rokit install
