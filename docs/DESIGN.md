@@ -1,0 +1,70 @@
+# Condere design
+
+One dependency-free module, `src/init.luau`.
+
+## Schemas
+
+A schema is a frozen table with an integer tag. `validate`, `encode` and `decode`
+are three recursive functions that branch on it. A schema is built after the
+schemas it contains, so it cannot be cyclic, and recursion depth is bounded by the
+schema instead of the input.
+
+Struct fields are sorted when the schema is built, so they are always checked in
+the same order and the first bad field reported does not vary.
+
+## Errors
+
+The path to the current value is kept in one reused array and only turned into a
+string on failure, so valid data pays nothing for detailed error messages.
+
+## Atomic updates
+
+Validation never edits its input; it builds a new table. A store replaces its state
+only after the whole result is valid, so there is nothing to roll back. `Patch`
+merges into a copy and then validates all of it. This also keeps defaults separate:
+each use of one builds fresh tables.
+
+## Wire format
+
+`encode` leaves booleans, numbers and strings as they are, and tags Roblox values
+with `__t`:
+
+| Type | Encoded |
+| --- | --- |
+| `Color3` | `{ __t = "Color3", r, g, b }` |
+| `Vector2` | `{ __t = "Vector2", x, y }` |
+| `Vector3` | `{ __t = "Vector3", x, y, z }` |
+| `UDim` | `{ __t = "UDim", s, o }` |
+| `UDim2` | `{ __t = "UDim2", xs, xo, ys, yo }` |
+| `NumberRange` | `{ __t = "NumberRange", min, max }` |
+| `EnumItem` | `{ __t = "EnumItem", enum, name }` |
+
+The letters after the tag are named fields. Colours keep their components, not a
+hex string, which would round to 8 bits and clip values above 1. Enum items are
+stored by name.
+
+`serialize` wraps this as `{ v = version, data = ... }`.
+
+## Migrations
+
+Loading runs migrations from the saved version up to the current one, then decodes.
+They work on the encoded form because old data may not fit the current schema, and
+the final decode checks the result. They run before anything reaches the store, so
+a failure cannot damage it.
+
+## Benchmarks
+
+Measured with [benchmarks/bench.luau](../benchmarks/bench.luau) under Lune
+`0.10.4` (interpreted, pinned to performance cores, median of 11 rounds), with Lune's JSON
+codec standing in for `HttpService`:
+
+| Benchmark | Per operation | Per second |
+| --- | ---: | ---: |
+| `validate_flat_struct` | 3.76 µs | 265,952 |
+| `validate_nested_config` | 10.90 µs | 91,773 |
+| `encode_roblox_types` | 14.63 µs | 68,344 |
+| `decode_roblox_types` | 10.69 µs | 93,525 |
+| `roundtrip_encode_decode` | 26.36 µs | 37,933 |
+| `serialize_deserialize_json` | 87.09 µs | 11,482 |
+| `store_patch_nested` | 19.93 µs | 50,176 |
+| `store_migrate_v1_to_v3` | 10.31 µs | 96,965 |
