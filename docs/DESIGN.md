@@ -39,7 +39,7 @@ with `__t`:
 | `NumberRange` | `{ __t = "NumberRange", min, max }` |
 | `EnumItem` | `{ __t = "EnumItem", enum, name }` |
 
-The letters after the tag are named fields. Colours keep their components, not a
+The letters after the tag are named fields. Colors keep their components, not a
 hex string, which would round to 8 bits and clip values above 1. Enum items are
 stored by name.
 

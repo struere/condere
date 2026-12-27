@@ -7,6 +7,8 @@ migrations.
 Part of [Struere](https://github.com/struere). For schemas over the network, see
 [Celer](https://github.com/struere/celer).
 
+[Documentation & live demo](https://struere.github.io/condere/)
+
 ## Quick start
 
 ### A settings store
@@ -79,7 +81,7 @@ print(value.position) --> 1, 2, 3
 - **Errors you can act on.** Failures name the exact path, such as
   `audio.volume: expected number <= 1, got 1.5`, and are returned, not thrown.
 - **Lossless Roblox types.** `Color3`, `Vector2`, `Vector3`, `UDim`, `UDim2`,
-  `NumberRange` and `EnumItem` survive JSON at full precision, including colours
+  `NumberRange` and `EnumItem` survive JSON at full precision, including colors
   brighter than 1.
 - **Nothing half-applied.** A failed `Set`, `Patch`, `Load` or migration leaves
   the store as it was.
@@ -124,6 +126,17 @@ Run benchmarks, pinned to performance cores on Windows:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File benchmarks/pinned.ps1 lune run benchmarks/bench.luau --mode interpreted --rounds 11
+```
+
+### Documentation site
+
+Built with Astro Starlight from the Markdown docs in this repository:
+
+```sh
+cd tools/site
+npm ci
+npm run dev      # live preview
+npm run build    # sync docs, build, check links
 ```
 
 ## Licence

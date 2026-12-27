@@ -1,0 +1,153 @@
+---
+import { serialize } from '../lib/demo';
+
+const initial = serialize({ accent: '#EAB308', volume: 0.8, theme: 'Dark' });
+---
+
+<div class="cx demo-frame" data-config>
+	<div class="cx-frame split">
+		<form class="fields" data-form>
+			<p class="cx-title">Edit the settings</p>
+			<div class="field">
+				<label for="config-volume">audio.volume</label>
+				<input id="config-volume" type="number" step="0.1" value="0.8" data-volume />
+				<small>number, 0 to 1</small>
+			</div>
+			<div class="field">
+				<label for="config-theme">theme</label>
+				<select id="config-theme" data-theme>
+					<option>Light</option>
+					<option selected>Dark</option>
+					<option>Neon</option>
+				</select>
+				<small>"Light" or "Dark"</small>
+			</div>
+			<div class="field">
+				<label for="config-accent">accent</label>
+				<input id="config-accent" type="color" value="#eab308" data-accent />
+				<small>Color3</small>
+			</div>
+			<p class="cx-note">Try a volume of 1.5, or the Neon theme.</p>
+		</form>
+		<div class="output" aria-live="polite">
+			<p class="verdict" data-verdict>Accepted. This is what gets saved:</p>
+			<pre data-output tabindex="0">{initial.ok && initial.json}</pre>
+		</div>
+	</div>
+</div>
+
+<script>
+	import { serialize } from '../lib/demo';
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-config]')) {
+		const form = root.querySelector<HTMLFormElement>('[data-form]')!;
+		const volume = root.querySelector<HTMLInputElement>('[data-volume]')!;
+		const theme = root.querySelector<HTMLSelectElement>('[data-theme]')!;
+		const accent = root.querySelector<HTMLInputElement>('[data-accent]')!;
+		const verdict = root.querySelector<HTMLElement>('[data-verdict]')!;
+		const output = root.querySelector<HTMLElement>('[data-output]')!;
+		const draw = () => {
+			const result = serialize({
+				accent: accent.value,
+				volume: volume.value === '' ? null : Number(volume.value),
+				theme: theme.value,
+			});
+			root.toggleAttribute('data-refused', !result.ok);
+			verdict.textContent = result.ok ? 'Accepted. This is what gets saved:' : 'Refused. The store keeps its last valid state.';
+			output.textContent = result.ok ? result.json : result.error;
+		};
+		form.addEventListener('input', draw);
+		form.addEventListener('submit', (e) => e.preventDefault());
+		draw();
+	}
+</script>
+
+<style>
+	.split {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+	}
+
+	.fields {
+		display: grid;
+		gap: 0.875rem;
+		align-content: start;
+		border-inline-end: 1px solid var(--st-border);
+		padding: 1.25rem;
+	}
+
+	.field {
+		display: grid;
+		grid-template-columns: 7rem minmax(0, 8rem) minmax(0, 1fr);
+		align-items: center;
+		gap: 0.25rem 0.75rem;
+	}
+
+	label {
+		color: var(--st-ink);
+		font-family: var(--sl-font-mono);
+		font-size: var(--sl-text-xs);
+	}
+
+	small {
+		color: var(--st-muted);
+		font-size: var(--sl-text-xs);
+	}
+
+	:is(input, select) {
+		width: 100%;
+		height: 2.25rem;
+		border: 1px solid var(--st-border-strong);
+		border-radius: var(--st-radius);
+		background: var(--st-surface);
+		color: var(--st-ink);
+		padding-inline: 0.625rem;
+		font: inherit;
+	}
+
+	input[type='color'] {
+		padding: 0.1875rem;
+		cursor: pointer;
+	}
+
+	.output {
+		background: var(--st-recessed);
+		padding: 1.25rem;
+		min-width: 0;
+	}
+
+	.verdict {
+		color: var(--st-ink);
+		font-weight: 500;
+	}
+
+	pre {
+		min-height: 19rem;
+		margin: 0.75rem 0 0;
+		border: 0;
+		background: none;
+		padding: 0;
+		color: var(--st-body);
+		font-family: var(--sl-font-mono);
+		font-size: var(--sl-text-xs);
+		line-height: 1.6;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	[data-refused] pre {
+		color: var(--sl-color-red-high, var(--sl-color-red));
+		font-size: var(--sl-text-sm);
+	}
+
+	@media (max-width: 52rem) {
+		.split {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.fields {
+			border-inline-end: 0;
+			border-bottom: 1px solid var(--st-border);
+		}
+	}
+</style>
