@@ -234,5 +234,26 @@ do
 	expectErr(okNoD, errNoD, "no json codec", "missing codec on deserialize")
 end
 
+-- A finite JSON double can overflow when stored in a Roblox component.
+do
+	local C = load()
+	local S = C.S
+	for _, case in {
+		{ S.vector3(), { __t = "Vector3", x = 1e50, y = 0, z = 0 } },
+		{ S.vector2(), { __t = "Vector2", x = -1e50, y = 0 } },
+		{ S.color3(), { __t = "Color3", r = 1e50, g = 0, b = 0 } },
+		{ S.udim(), { __t = "UDim", s = 1e50, o = 0 } },
+		{ S.udim2(), { __t = "UDim2", xs = 0, xo = 0, ys = 1e50, yo = 0 } },
+		{ S.numberRange(), { __t = "NumberRange", min = 0, max = 1e50 } },
+	} do
+		local ok, err = C.decode(case[1], case[2])
+		expectErr(ok, err, "finite", case[2].__t)
+	end
+	local store = C.newStore({ schema = S.vector3(), defaults = roblox.Vector3.new(), json = jsonCodec })
+	local before = store:Get()
+	assert(not store:Deserialize('{"v":1,"data":{"__t":"Vector3","x":1e50,"y":0,"z":0}}'))
+	assert(store:Get() == before and store:Save())
+end
+
 finished()
 print("roblox_codecs.spec: all Roblox codec tests passed")

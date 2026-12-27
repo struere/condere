@@ -1037,7 +1037,7 @@ decodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 		if not (isFinite(r) and isFinite(g) and isFinite(b)) then
 			return fail(path, depth, "expected Color3 with finite r, g, b numbers")
 		end
-		return true, Color3.new(r, g, b)
+		return validateNode(schema, Color3.new(r, g, b), path, depth)
 	elseif tag == TAG_VECTOR2 then
 		if typeof(value) == "Vector2" then
 			if not (isFinite(value.X) and isFinite(value.Y)) then
@@ -1052,7 +1052,7 @@ decodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 		if not (isFinite(x) and isFinite(y)) then
 			return fail(path, depth, "expected Vector2 with finite x, y numbers")
 		end
-		return true, Vector2.new(x, y)
+		return validateNode(schema, Vector2.new(x, y), path, depth)
 	elseif tag == TAG_VECTOR3 then
 		if typeof(value) == "Vector3" then
 			if not (isFinite(value.X) and isFinite(value.Y) and isFinite(value.Z)) then
@@ -1067,7 +1067,7 @@ decodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 		if not (isFinite(x) and isFinite(y) and isFinite(z)) then
 			return fail(path, depth, "expected Vector3 with finite x, y, z numbers")
 		end
-		return true, Vector3.new(x, y, z)
+		return validateNode(schema, Vector3.new(x, y, z), path, depth)
 	elseif tag == TAG_UDIM then
 		if typeof(value) == "UDim" then
 			if not (isFinite(value.Scale) and isFinite(value.Offset)) then
@@ -1082,7 +1082,7 @@ decodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 		if not (isFinite(s) and isFinite(o)) then
 			return fail(path, depth, "expected UDim with finite s, o numbers")
 		end
-		return true, UDim.new(s, o)
+		return validateNode(schema, UDim.new(s, o), path, depth)
 	elseif tag == TAG_UDIM2 then
 		if typeof(value) == "UDim2" then
 			local vx, vy = value.X, value.Y
@@ -1098,7 +1098,7 @@ decodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 		if not (isFinite(xs) and isFinite(xo) and isFinite(ys) and isFinite(yo)) then
 			return fail(path, depth, "expected UDim2 with finite xs, xo, ys, yo numbers")
 		end
-		return true, UDim2.new(xs, xo, ys, yo)
+		return validateNode(schema, UDim2.new(xs, xo, ys, yo), path, depth)
 	elseif tag == TAG_NUMBER_RANGE then
 		if typeof(value) == "NumberRange" then
 			if not (isFinite(value.Min) and isFinite(value.Max)) then
@@ -1116,7 +1116,7 @@ decodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 		if minV > maxV then
 			return fail(path, depth, "expected NumberRange with min <= max")
 		end
-		return true, NumberRange.new(minV, maxV)
+		return validateNode(schema, NumberRange.new(minV, maxV), path, depth)
 	elseif tag == TAG_ENUM then
 		if typeof(value) == "EnumItem" and value.EnumType == schema._enumType and schema._byName[value.Name] ~= nil then
 			return true, value
