@@ -19,7 +19,7 @@
 --     Deserialize, or Load calls never mutate existing store state.
 
 local Condere = {}
-Condere.VERSION = "0.1.0"
+Condere.VERSION = "0.1.1"
 
 local HUGE = math.huge
 local floor = math.floor

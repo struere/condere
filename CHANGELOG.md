@@ -2,9 +2,10 @@
 
 All notable changes to Condere are documented here.
 
-## Unreleased
+## 0.1.1 - 29 December 2026
 
 - `UDim` and `UDim2` decoding returns an error for offsets outside the 32-bit integer range instead of passing them to the constructor. Fractional offsets still load.
+- Decoding a Roblox datatype checks the value it built, so a component that overflows to infinity is an error.
 - Versions must be at most `2^53 - 1`. A huge gap between versions no longer loops over every version, and version errors print large numbers correctly.
 - `S.string({ pattern })` rejects a pattern that is malformed at its start when the schema is built. Lua only finds errors in parts of a pattern it reaches, so others still raise from `validate`. `Condere.deserialize` returns an error for non-table `options`.
 - `Snapshot` works on a state that the caller made cyclic, and `Patch` ignores cyclic unknown fields.

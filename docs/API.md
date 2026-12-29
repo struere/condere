@@ -12,7 +12,7 @@
 
 | Member | Meaning |
 | --- | --- |
-| `Condere.VERSION` | Version string (e.g. `"0.1.0"`). |
+| `Condere.VERSION` | Version string (e.g. `"0.1.1"`). |
 | `Condere.Schema`, `Condere.S` | [Schema](#schemas) builders. Both names are the same table. |
 | `Condere.isSchema(value)` | Whether `value` is a Condere schema. |
 | `Condere.validate(schema, value)` | Checks a live value. |

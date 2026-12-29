@@ -7,7 +7,7 @@ migrations.
 Part of [Struere](https://github.com/struere). For schemas over the network, see
 [Celer](https://github.com/struere/celer).
 
-Release: [v0.1.0](https://github.com/struere/condere/releases/tag/v0.1.0) · [Documentation & live demo](https://struere.github.io/condere/)
+Release: [v0.1.1](https://github.com/struere/condere/releases/tag/v0.1.1) · [Documentation & live demo](https://struere.github.io/condere/)
 
 ## Quick start
 
