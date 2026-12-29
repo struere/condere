@@ -2,6 +2,16 @@
 
 All notable changes to Condere are documented here.
 
+## Unreleased
+
+- `UDim` and `UDim2` decoding returns an error for offsets outside the 32-bit integer range instead of passing them to the constructor. Fractional offsets still load.
+- Versions must be at most `2^53 - 1`. A huge gap between versions no longer loops over every version, and version errors print large numbers correctly.
+- `S.string({ pattern })` rejects a pattern that is malformed at its start when the schema is built. Lua only finds errors in parts of a pattern it reaches, so others still raise from `validate`. `Condere.deserialize` returns an error for non-table `options`.
+- `Snapshot` works on a state that the caller made cyclic, and `Patch` ignores cyclic unknown fields.
+- Moved `buildDefaults` error raising out of the helper into `newStore` and `Reset` so caller line numbers stay accurate even without `-O2` inlining.
+- Shallow-cloned `base` in `mergeStructPatch` and skipped recursive `validateNode` re-dispatch in Roblox decoders (1.72× faster native and 1.54× faster interpreted on `store_patch_nested`; 1.10× faster interpreted on `decode_roblox`).
+- Fixed `benchmarks/bench.luau` native loading (removed `environment` from `luau.load`) and the test watchdog, which kept each spec open for 5 s after it finished.
+
 ## 0.1.0 - 26 December 2026
 
 Initial release of Condere, part of [Struere](https://github.com/struere).

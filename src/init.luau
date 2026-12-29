@@ -94,16 +94,23 @@ local function fail(path: { any }, depth: number, message: string): (boolean, st
 	return false, formatPath(path, depth) .. ": " .. message
 end
 
+local MAX_SAFE_INT = 9007199254740991 -- 2^53 - 1
+
 local function isFinite(n: any): boolean
 	return type(n) == "number" and n == n and n ~= HUGE and n ~= -HUGE
 end
 
 local function isPositiveInt(n: any): boolean
-	return type(n) == "number" and n == n and n ~= HUGE and n ~= -HUGE and n >= 1 and floor(n) == n
+	return type(n) == "number" and n == n and n >= 1 and n <= MAX_SAFE_INT and floor(n) == n
 end
 
 local function isNonNegativeInt(n: any): boolean
-	return type(n) == "number" and n == n and n ~= HUGE and n ~= -HUGE and n >= 0 and floor(n) == n
+	return type(n) == "number" and n == n and n ~= HUGE and n >= 0 and floor(n) == n
+end
+
+-- Fractional offsets are allowed: UDim.new truncates them, and saved data may hold them.
+local function isOffset(n: any): boolean
+	return type(n) == "number" and n >= -2147483648 and n <= 2147483647
 end
 
 local function isSchemaInternal(value: any): boolean
@@ -117,13 +124,30 @@ local function formatLiteral(v: any): string
 	return tostring(v)
 end
 
-local function deepClone(value: any): any
+local function deepClone(value: any, seen: { [any]: any }?): any
 	if type(value) ~= "table" then
 		return value
 	end
+	if seen ~= nil then
+		local cached = seen[value]
+		if cached ~= nil then
+			return cached
+		end
+	end
 	local copy: { [any]: any } = {}
+	local map = seen
+	if map ~= nil then
+		map[value] = copy
+	end
 	for k, v in value do
-		copy[k] = if type(v) == "table" then deepClone(v) else v
+		if type(v) == "table" then
+			if map == nil then
+				map = { [value] = copy }
+			end
+			copy[k] = deepClone(v, map)
+		else
+			copy[k] = v
+		end
 	end
 	return copy
 end
@@ -146,20 +170,26 @@ end
 
 local function mergeStructPatch(schema: any, base: any, patch: any): any
 	if type(base) ~= "table" or type(patch) ~= "table" then
-		return deepClone(patch)
+		return patch
 	end
 	local structSchema = unwrapStruct(schema)
 	if structSchema == nil then
-		return deepClone(patch)
+		return patch
 	end
-	local merged = deepClone(base)
+	-- validateNode builds brand-new tables for every struct, array, and record without mutating merged.
+	-- Get() hands out the state, so a caller may have given it a metatable; table.clone
+	-- would copy it, or throw if it is protected.
+	local merged = if getmetatable(base) == nil then table.clone(base) else deepClone(base)
 	local fieldMap = structSchema._fieldMap
 	for k, v in patch do
 		local fieldSchema = fieldMap[k]
-		if fieldSchema ~= nil and type(v) == "table" and type(merged[k]) == "table" and unwrapStruct(fieldSchema) ~= nil then
+		if fieldSchema == nil then
+			-- Unknown fields are either stripped or rejected by validate without reading their value.
+			merged[k] = true
+		elseif type(v) == "table" and type(merged[k]) == "table" and unwrapStruct(fieldSchema) ~= nil then
 			merged[k] = mergeStructPatch(fieldSchema, merged[k], v)
 		else
-			merged[k] = deepClone(v)
+			merged[k] = v
 		end
 	end
 	return merged
@@ -286,8 +316,13 @@ function SchemaBuilder.string(opts: any?): any
 	if minLength ~= nil and maxLength ~= nil and minLength > maxLength then
 		error("Condere.S.string: minLength cannot be greater than maxLength", 2)
 	end
-	if pattern ~= nil and type(pattern) ~= "string" then
-		error("Condere.S.string: pattern must be a string", 2)
+	if pattern ~= nil then
+		if type(pattern) ~= "string" then
+			error("Condere.S.string: pattern must be a string", 2)
+		end
+		if not pcall(match, "", pattern) then
+			error("Condere.S.string: invalid pattern", 2)
+		end
 	end
 	return table.freeze({
 		_marker = SCHEMA_MARKER,
@@ -318,6 +353,7 @@ function SchemaBuilder.literal(...: any): any
 		allowed[v] = true
 		labels[i] = formatLiteral(v)
 	end
+	table.freeze(allowed)
 	return table.freeze({
 		_marker = SCHEMA_MARKER,
 		_kind = "literal",
@@ -426,6 +462,9 @@ function SchemaBuilder.struct(fields: any, opts: any?): any
 	for i = 1, fieldCount do
 		fieldSchemas[i] = fieldMap[fieldNames[i]]
 	end
+	table.freeze(fieldNames)
+	table.freeze(fieldSchemas)
+	table.freeze(fieldMap)
 	return table.freeze({
 		_marker = SCHEMA_MARKER,
 		_kind = "struct",
@@ -487,6 +526,7 @@ function SchemaBuilder.enum(enumType: any): any
 			enumName = extracted
 		end
 	end
+	table.freeze(byName)
 	return table.freeze({
 		_marker = SCHEMA_MARKER,
 		_kind = "EnumItem",
@@ -696,6 +736,7 @@ validateNode = function(schema: any, value: any, path: { any }, depth: number): 
 		local nextDepth = depth + 1
 		for k, v in value do
 			if type(k) ~= "string" then
+				path[nextDepth] = nil
 				return fail(path, depth, "expected string key, got " .. typeof(k))
 			end
 			path[nextDepth] = k
@@ -850,6 +891,7 @@ encodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 		local nextDepth = depth + 1
 		for k, v in value do
 			if type(k) ~= "string" then
+				path[nextDepth] = nil
 				return fail(path, depth, "expected string key, got " .. typeof(k))
 			end
 			path[nextDepth] = k
@@ -1011,6 +1053,7 @@ decodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 		local nextDepth = depth + 1
 		for k, v in value do
 			if type(k) ~= "string" then
+				path[nextDepth] = nil
 				return fail(path, depth, "expected string key, got " .. typeof(k))
 			end
 			path[nextDepth] = k
@@ -1037,7 +1080,11 @@ decodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 		if not (isFinite(r) and isFinite(g) and isFinite(b)) then
 			return fail(path, depth, "expected Color3 with finite r, g, b numbers")
 		end
-		return validateNode(schema, Color3.new(r, g, b), path, depth)
+		local built = Color3.new(r, g, b)
+		if not (isFinite(built.R) and isFinite(built.G) and isFinite(built.B)) then
+			return fail(path, depth, "expected Color3 with finite components")
+		end
+		return true, built
 	elseif tag == TAG_VECTOR2 then
 		if typeof(value) == "Vector2" then
 			if not (isFinite(value.X) and isFinite(value.Y)) then
@@ -1052,7 +1099,11 @@ decodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 		if not (isFinite(x) and isFinite(y)) then
 			return fail(path, depth, "expected Vector2 with finite x, y numbers")
 		end
-		return validateNode(schema, Vector2.new(x, y), path, depth)
+		local built = Vector2.new(x, y)
+		if not (isFinite(built.X) and isFinite(built.Y)) then
+			return fail(path, depth, "expected Vector2 with finite components")
+		end
+		return true, built
 	elseif tag == TAG_VECTOR3 then
 		if typeof(value) == "Vector3" then
 			if not (isFinite(value.X) and isFinite(value.Y) and isFinite(value.Z)) then
@@ -1067,7 +1118,11 @@ decodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 		if not (isFinite(x) and isFinite(y) and isFinite(z)) then
 			return fail(path, depth, "expected Vector3 with finite x, y, z numbers")
 		end
-		return validateNode(schema, Vector3.new(x, y, z), path, depth)
+		local built = Vector3.new(x, y, z)
+		if not (isFinite(built.X) and isFinite(built.Y) and isFinite(built.Z)) then
+			return fail(path, depth, "expected Vector3 with finite components")
+		end
+		return true, built
 	elseif tag == TAG_UDIM then
 		if typeof(value) == "UDim" then
 			if not (isFinite(value.Scale) and isFinite(value.Offset)) then
@@ -1079,10 +1134,14 @@ decodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 			return fail(path, depth, "expected encoded UDim, got " .. typeof(value))
 		end
 		local s, o = value.s, value.o
-		if not (isFinite(s) and isFinite(o)) then
-			return fail(path, depth, "expected UDim with finite s, o numbers")
+		if not (isFinite(s) and isOffset(o)) then
+			return fail(path, depth, "expected UDim with finite s and int32 o numbers")
 		end
-		return validateNode(schema, UDim.new(s, o), path, depth)
+		local built = UDim.new(s, o)
+		if not (isFinite(built.Scale) and isFinite(built.Offset)) then
+			return fail(path, depth, "expected UDim with finite components")
+		end
+		return true, built
 	elseif tag == TAG_UDIM2 then
 		if typeof(value) == "UDim2" then
 			local vx, vy = value.X, value.Y
@@ -1095,10 +1154,15 @@ decodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 			return fail(path, depth, "expected encoded UDim2, got " .. typeof(value))
 		end
 		local xs, xo, ys, yo = value.xs, value.xo, value.ys, value.yo
-		if not (isFinite(xs) and isFinite(xo) and isFinite(ys) and isFinite(yo)) then
-			return fail(path, depth, "expected UDim2 with finite xs, xo, ys, yo numbers")
+		if not (isFinite(xs) and isOffset(xo) and isFinite(ys) and isOffset(yo)) then
+			return fail(path, depth, "expected UDim2 with finite xs, ys and int32 xo, yo numbers")
 		end
-		return validateNode(schema, UDim2.new(xs, xo, ys, yo), path, depth)
+		local built = UDim2.new(xs, xo, ys, yo)
+		local vx, vy = built.X, built.Y
+		if not (isFinite(vx.Scale) and isFinite(vx.Offset) and isFinite(vy.Scale) and isFinite(vy.Offset)) then
+			return fail(path, depth, "expected UDim2 with finite components")
+		end
+		return true, built
 	elseif tag == TAG_NUMBER_RANGE then
 		if typeof(value) == "NumberRange" then
 			if not (isFinite(value.Min) and isFinite(value.Max)) then
@@ -1116,7 +1180,11 @@ decodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 		if minV > maxV then
 			return fail(path, depth, "expected NumberRange with min <= max")
 		end
-		return validateNode(schema, NumberRange.new(minV, maxV), path, depth)
+		local built = NumberRange.new(minV, maxV)
+		if not (isFinite(built.Min) and isFinite(built.Max)) then
+			return fail(path, depth, "expected NumberRange with finite components")
+		end
+		return true, built
 	elseif tag == TAG_ENUM then
 		if typeof(value) == "EnumItem" and value.EnumType == schema._enumType and schema._byName[value.Name] ~= nil then
 			return true, value
@@ -1241,6 +1309,9 @@ function Condere.deserialize(schema: any, jsonStr: string, options: any?): (bool
 	if type(jsonStr) ~= "string" then
 		return false, "expected JSON string, got " .. typeof(jsonStr)
 	end
+	if options ~= nil and type(options) ~= "table" then
+		return false, "Condere.deserialize: options must be a table"
+	end
 	local codec = resolveJsonCodec(if options ~= nil then options.json else nil)
 	if codec == nil then
 		return false, "Condere.deserialize: HttpService is unavailable and no json codec was provided"
@@ -1265,7 +1336,7 @@ function Condere.deserialize(schema: any, jsonStr: string, options: any?): (bool
 		end
 		if isEnvelope then
 			local v = parsed.v
-			if not isNonNegativeInt(v) then
+			if not isNonNegativeInt(v) or v > MAX_SAFE_INT then
 				return false, "invalid envelope version: " .. tostring(v)
 			end
 			savedVersion = v
@@ -1280,18 +1351,42 @@ function Condere.deserialize(schema: any, jsonStr: string, options: any?): (bool
 			return false, "Condere.deserialize: target version must be an integer >= 1"
 		end
 		if savedVersion > targetVersion then
-			return false, format("saved version %d is newer than current version %d", savedVersion, targetVersion)
+			return false, format("saved version %.0f is newer than current version %.0f", savedVersion, targetVersion)
 		end
-		if savedVersion < targetVersion then
-			for nextV = savedVersion + 1, targetVersion do
-				local migrate = if migrations ~= nil then migrations[nextV] else nil
-				if migrate ~= nil then
+		if savedVersion < targetVersion and migrations ~= nil then
+			-- Sorting the keys keeps a huge gap from looping over every version. It cannot see
+			-- migrations supplied through a metatable, so those always use the loop.
+			if targetVersion - savedVersion <= 64 or getmetatable(migrations) ~= nil then
+				for nextV = savedVersion + 1, targetVersion do
+					local migrate = migrations[nextV]
+					if migrate ~= nil then
+						local migOk, migrated = pcall(migrate, rawData)
+						if not migOk then
+							return false, format("migration to v%.0f failed: %s", nextV, tostring(migrated))
+						end
+						if migrated == nil then
+							return false, format("migration to v%.0f returned nil", nextV)
+						end
+						rawData = migrated
+					end
+				end
+			else
+				local steps: { number } = {}
+				for k in migrations do
+					if isPositiveInt(k) and k > savedVersion and k <= targetVersion then
+						tinsert(steps, k)
+					end
+				end
+				tsort(steps)
+				for i = 1, #steps do
+					local nextV = steps[i]
+					local migrate = migrations[nextV]
 					local migOk, migrated = pcall(migrate, rawData)
 					if not migOk then
-						return false, format("migration to v%d failed: %s", nextV, tostring(migrated))
+						return false, format("migration to v%.0f failed: %s", nextV, tostring(migrated))
 					end
 					if migrated == nil then
-						return false, format("migration to v%d returned nil", nextV)
+						return false, format("migration to v%.0f returned nil", nextV)
 					end
 					rawData = migrated
 				end
@@ -1344,13 +1439,13 @@ local function storageKey(store: any, slot: string?): (string, string)
 	return prefix .. slotName, slotName
 end
 
-local function buildDefaults(store: any): any
+local function buildDefaults(store: any): (boolean, any)
 	local raw = if store._defaultsIsFactory then store._defaults() else store._defaults
 	local ok, validated = Condere.validate(store._schema, raw)
 	if not ok then
-		error("Condere store: invalid defaults: " .. tostring(validated), 2)
+		return false, "Condere store: invalid defaults: " .. tostring(validated)
 	end
-	return validated
+	return true, validated
 end
 
 function StoreMethods:Get(): any
@@ -1383,7 +1478,10 @@ function StoreMethods:Patch(partial: any): (boolean, string?)
 end
 
 function StoreMethods:Reset(): any
-	local fresh = buildDefaults(self)
+	local ok, fresh = buildDefaults(self)
+	if not ok then
+		error(fresh, 2)
+	end
 	self._state = fresh
 	return fresh
 end
@@ -1552,7 +1650,11 @@ function Condere.newStore(options: any): any
 		_state = nil :: any,
 	}, StoreMethods)
 
-	store._state = buildDefaults(store)
+	local ok, initial = buildDefaults(store)
+	if not ok then
+		error(initial, 2)
+	end
+	store._state = initial
 	return store
 end
 

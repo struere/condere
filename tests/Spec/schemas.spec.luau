@@ -314,5 +314,5 @@ do
 	expectErr(okUnknownNested, errUnknownNested, "audio.typo: unknown field", "strict nested unknown field")
 end
 
-finished()
 print("schemas.spec: all schema tests passed")
+finished()

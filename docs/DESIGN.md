@@ -68,3 +68,32 @@ codec standing in for `HttpService`:
 | `serialize_deserialize_json` | 87.09 µs | 11,482 |
 | `store_patch_nested` | 19.93 µs | 50,176 |
 | `store_migrate_v1_to_v3` | 10.31 µs | 96,965 |
+
+## Native code and hardening pass (December 2026)
+
+- **Benchmark and spec harness:** `benchmarks/bench.luau` now injects globals as
+  parameters in native mode (passing `environment` to `luau.load` silently disables
+  codegen in Lune). `tests/Harness/Gate.luau` polls for its
+  deadline, because Lune 0.10.4 waits out a cancelled 5 s `task.delay` before exiting.
+- **Codegen health:** `luau-compile` (`x64_ms` and `a64`, `-O2`) compiles all
+  functions with 0 skipped functions, 0 regalloc errors, and 0 lowering errors.
+  The three recursive dispatch closures are 33 KB (`validateNode`), 41 KB
+  (`encodeNode`), and 55 KB (`decodeNode`) on `x64_ms`. Because native speedups on
+  pure validation and Roblox/JSON workloads are modest (1.7–3.5× on idle paired
+  runs), no `Native.check` gate was added to avoid flaky CI checks.
+- **Paired 3-process speedup** (`build/munire-pass/start` vs current, same process,
+  11 alternating rounds per process, medians of 3 processes, pinned P-cores):
+
+| Workload | Native `start/curr` | Interpreted `start/curr` | Cause |
+| --- | ---: | ---: | --- |
+| `store_patch_nested` | **1.724×** (25.4 → 14.9 ms) | **1.543×** (75.5 → 48.9 ms) | `mergeStructPatch` shallow-clones `base` (`validateNode` rebuilds all tables) |
+| `decode_roblox` | 1.013× (tie) | **1.096×** (164.4 → 149.5 ms) | Direct post-construction `isFinite` check instead of recursive `validateNode` |
+| `roundtrip_enc_dec` | 1.011× (tie) | **1.035×** (143.1 → 135.4 ms) | Same |
+| `validate_flat` / `validate_nested` / `encode_roblox` / `store_migrate_v1_v3` | 0.988–1.008× (tie) | 0.994–1.015× (tie) | Unchanged hot paths |
+
+- **Rejected:** Cycle-safe `seen` tracking inside `mergeStructPatch` via `deepClone(base)`
+  slowed `store_patch_nested` to **0.854×** natively (24.9 → 29.1 ms) due to per-node
+  hash allocations; shallow-cloning `base` eliminated both the slowdown and the risk of
+  cyclic patch stack overflows.
+- **Deferred wire decision:** `decodeNode` for `EnumItem` continues to accept an omitted
+  `enum` tag (`if enumTag ~= nil and ...`) to avoid an unrequested wire-format change.

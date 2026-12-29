@@ -51,8 +51,30 @@ local function loadCondere(native: boolean): any
 	for key, value in roblox :: any do
 		env[key] = value
 	end
-	local chunk = luau.load(source, { debugName = "src/init.luau", environment = env, codegenEnabled = native })
-	return chunk()
+	if not native then
+		local chunk = luau.load(source, { debugName = "src/init.luau", environment = env, codegenEnabled = false })
+		return chunk()
+	end
+	-- Lune silently disables codegen when `environment` is passed, so inject referenced globals as parameters.
+	local names, values = {}, {}
+	for name in env do
+		if string.find(source, `%f[%w_]{name}%f[^%w_]`) then
+			table.insert(names, name)
+		end
+	end
+	table.sort(names)
+	for index, name in names do
+		values[index] = env[name]
+	end
+	local start = 1
+	while string.sub(source, start, start + 2) == "--!" do
+		start = (string.find(source, "\n", start, true) or #source) + 1
+	end
+	local wrapped = string.sub(source, 1, start - 1)
+		.. `return function({table.concat(names, ", ")}) `
+		.. string.sub(source, start)
+		.. "\nend"
+	return luau.load(wrapped, { debugName = "src/init.luau", codegenEnabled = true })()(table.unpack(values, 1, #names))
 end
 
 local Condere = loadCondere(isNative)

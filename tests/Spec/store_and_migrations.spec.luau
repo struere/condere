@@ -401,5 +401,5 @@ do
 	assert(not badDefaultsOk, "newStore rejects invalid defaults immediately")
 end
 
-finished()
 print("store_and_migrations.spec: all store and migration tests passed")
+finished()

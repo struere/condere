@@ -255,5 +255,5 @@ do
 	assert(store:Get() == before and store:Save())
 end
 
-finished()
 print("roblox_codecs.spec: all Roblox codec tests passed")
+finished()
