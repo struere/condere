@@ -12,6 +12,11 @@ schema instead of the input.
 Struct fields are sorted when the schema is built, so they are always checked in
 the same order and the first bad field reported does not vary.
 
+Results start as a clone of `_blank`, which holds every required field, so they do not grow field
+by field. Optional fields are left out: with twelve of them and one present, a full template was
+10% slower interpreted and 26% native. A required field can still resolve to nil through a default,
+so the placeholder is then removed.
+
 ## Errors
 
 The path to the current value is kept in one reused array and only turned into a

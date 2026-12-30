@@ -459,9 +459,19 @@ function SchemaBuilder.struct(fields: any, opts: any?): any
 	tsort(fieldNames)
 	local fieldCount = #fieldNames
 	local fieldSchemas = tcreate(fieldCount)
+	-- Results start as a copy of this, so they do not grow field by field. It holds only
+	-- required fields: a slot for an absent optional one costs more than it saves.
+	local blank: { [string]: any } = {}
+	local required = 0
 	for i = 1, fieldCount do
-		fieldSchemas[i] = fieldMap[fieldNames[i]]
+		local fieldSchema = fieldMap[fieldNames[i]]
+		fieldSchemas[i] = fieldSchema
+		if fieldSchema._tag ~= TAG_OPTIONAL then
+			blank[fieldNames[i]] = false
+			required += 1
+		end
 	end
+	table.freeze(blank)
 	table.freeze(fieldNames)
 	table.freeze(fieldSchemas)
 	table.freeze(fieldMap)
@@ -474,6 +484,7 @@ function SchemaBuilder.struct(fields: any, opts: any?): any
 		_fieldMap = fieldMap,
 		_fieldCount = fieldCount,
 		_strict = strict,
+		_blank = if required >= 2 then blank else false,
 	})
 end
 
@@ -678,7 +689,8 @@ validateNode = function(schema: any, value: any, path: { any }, depth: number): 
 		local fieldNames = schema._fieldNames
 		local fieldSchemas = schema._fieldSchemas
 		local fieldCount = schema._fieldCount
-		local out: { [string]: any } = {}
+		local blank = schema._blank
+		local out: { [string]: any } = if blank then table.clone(blank) else {}
 		local nextDepth = depth + 1
 		for i = 1, fieldCount do
 			local key = fieldNames[i]
@@ -690,6 +702,9 @@ validateNode = function(schema: any, value: any, path: { any }, depth: number): 
 			end
 			if res ~= nil then
 				out[key] = res
+			elseif blank then
+				-- A default can resolve to nil, which must not leave the placeholder.
+				out[key] = nil
 			end
 		end
 		path[nextDepth] = nil
@@ -833,7 +848,8 @@ encodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 		local fieldNames = schema._fieldNames
 		local fieldSchemas = schema._fieldSchemas
 		local fieldCount = schema._fieldCount
-		local out: { [string]: any } = {}
+		local blank = schema._blank
+		local out: { [string]: any } = if blank then table.clone(blank) else {}
 		local nextDepth = depth + 1
 		for i = 1, fieldCount do
 			local key = fieldNames[i]
@@ -845,6 +861,9 @@ encodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 			end
 			if res ~= nil then
 				out[key] = res
+			elseif blank then
+				-- A default can resolve to nil, which must not leave the placeholder.
+				out[key] = nil
 			end
 		end
 		path[nextDepth] = nil
@@ -994,7 +1013,8 @@ decodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 		local fieldNames = schema._fieldNames
 		local fieldSchemas = schema._fieldSchemas
 		local fieldCount = schema._fieldCount
-		local out: { [string]: any } = {}
+		local blank = schema._blank
+		local out: { [string]: any } = if blank then table.clone(blank) else {}
 		local nextDepth = depth + 1
 		for i = 1, fieldCount do
 			local key = fieldNames[i]
@@ -1006,6 +1026,9 @@ decodeNode = function(schema: any, value: any, path: { any }, depth: number): (b
 			end
 			if res ~= nil then
 				out[key] = res
+			elseif blank then
+				-- A default can resolve to nil, which must not leave the placeholder.
+				out[key] = nil
 			end
 		end
 		path[nextDepth] = nil

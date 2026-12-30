@@ -2,6 +2,13 @@
 
 All notable changes to Condere are documented here.
 
+## Unreleased
+
+- Struct results start as a copy of a prefilled table instead of growing field by field. Validating
+  a flat struct of 8 fields is 1.28 times as fast native and 1.07 times interpreted, one of 20 fields 1.57
+  and 1.19 times, and encoding or decoding Roblox types about 1.05 times (Apple M1, Lune 0.11.2, median of 3 processes).
+  Structs with fewer than two required fields work as before and are up to 2% slower.
+
 ## 0.1.1 - 29 December 2026
 
 - `UDim` and `UDim2` decoding returns an error for offsets outside the 32-bit integer range instead of passing them to the constructor. Fractional offsets still load.

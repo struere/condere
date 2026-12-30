@@ -30,6 +30,34 @@ local function expectFail(ok: boolean, res: any, substring: string, label: strin
 	assert(string.find(res, substring, 1, true) ~= nil, `{label}: expected "{substring}" in "{res}"`)
 end
 
+-- 0. Struct results are copied from a prefilled table. A required field that resolves to nil,
+-- or an absent optional one, must not show its placeholder, and results must not share it.
+do
+	local C = load()
+	local S = C.S
+	local schema = S.struct({
+		a = S.number(),
+		b = S.number(),
+		gone = S.default(S.optional(S.number()), function()
+			return nil
+		end),
+		maybe = S.optional(S.number()),
+	})
+	for _, run in { C.validate, C.encode, C.decode } do
+		local ok, first = run(schema, { a = 1, b = 2 })
+		assert(ok and first.a == 1 and first.b == 2)
+		local count = 0
+		for key in first do
+			assert(key == "a" or key == "b", `unexpected key {key}`)
+			count += 1
+		end
+		assert(count == 2)
+		first.a = 9
+		local _, second = run(schema, { a = 1, b = 2, maybe = 3 })
+		assert(second.a == 1 and second.maybe == 3 and not table.isfrozen(second))
+	end
+end
+
 -- 1. R2: every public throwing validation error reports the caller's exact line.
 do
 	local C = load()
