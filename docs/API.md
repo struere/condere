@@ -29,7 +29,7 @@ returns `ok, result`, where `result` is an error message if `ok` is false.
 | --- | --- |
 | `S.boolean()` | `true` or `false`. |
 | `S.number({ min?, max?, integer?, finite? })` | A number, never NaN. Infinity needs `finite = false`. |
-| `S.string({ minLength?, maxLength?, pattern? })` | A string. Lengths are in bytes; `pattern` is a Luau pattern, so anchor it with `^` and `$` to match the whole string. |
+| `S.string({ minLength?, maxLength?, pattern? })` | A string. Lengths are in bytes; `pattern` is a Luau pattern, so anchor it with `^` and `$` to match the whole string. A pattern that is malformed at its start is rejected when the schema is built; Luau finds later mistakes only when a value reaches them, and `validate` then throws. |
 | `S.literal(...)` | One of the listed strings, numbers or booleans. |
 | `S.optional(inner)` | `nil`, or `inner`. |
 | `S.default(inner, value)` | `inner`. A missing value becomes `value`, or its result if `value` is a function. |
