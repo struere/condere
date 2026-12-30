@@ -2,7 +2,7 @@
 
 All notable changes to Condere are documented here.
 
-## Unreleased
+## 0.1.2 - 29 December 2026
 
 - Struct results start as a copy of a prefilled table instead of growing field by field. Validating
   a flat struct of 8 fields is 1.28 times as fast native and 1.07 times interpreted, one of 20 fields 1.57
